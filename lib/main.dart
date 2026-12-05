@@ -6,8 +6,11 @@ import 'package:flame/game.dart';
 import 'package:flame/input.dart';
 import 'package:flame/parallax.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_soloud/flutter_soloud.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await SoLoud.instance.init();
   runApp(GameWidget(game: SpaceShooterGame()));
 }
 
@@ -15,8 +18,19 @@ class SpaceShooterGame extends FlameGame
     with PanDetector, HasCollisionDetection {
   late Player player;
 
+  //sound
+  late final AudioSource bgm;
+  late final AudioSource shootingSFX;
+  late final AudioSource explosionSFX;
+
   @override
   Future<void> onLoad() async {
+    bgm = await SoLoud.instance.loadAsset('assets/sound/bgm.mp3');
+    shootingSFX = await SoLoud.instance.loadAsset('assets/sound/shoot.mp3');
+    explosionSFX = await SoLoud.instance.loadAsset('assets/sound/explosion.mp3');
+
+    SoLoud.instance.play(bgm, looping: true, volume: 0.5);
+
     final parallax = await loadParallaxComponent(
       [
         ParallaxImageData('stars_0.png'),
@@ -69,6 +83,9 @@ class Player extends SpriteAnimationComponent
 
   late final SpawnComponent _bulletSpawner;
 
+  //sound
+  SoundHandle? _shootHandle;
+
   @override
   Future<void> onLoad() async {
     await super.onLoad();
@@ -109,10 +126,18 @@ class Player extends SpriteAnimationComponent
 
   void startShooting() {
     _bulletSpawner.timer.start();
+    final handle = SoLoud.instance.play(game.shootingSFX, looping: true);
+    SoLoud.instance.setRelativePlaySpeed(handle, 2.0);
+    _shootHandle = handle;
   }
 
   void stopShooting() {
     _bulletSpawner.timer.stop();
+    final handle = _shootHandle;
+    if (handle != null) {
+      SoLoud.instance.stop(handle);
+      _shootHandle = null;
+    }
   }
 }
 
@@ -203,6 +228,7 @@ class Enemy extends SpriteAnimationComponent
     super.onCollisionStart(intersectionPoints, other);
 
     if (other is Bullet) {
+      SoLoud.instance.play(game.explosionSFX); //play if hit
       removeFromParent();
       other.removeFromParent();
       game.add(Explosion(position: position));
